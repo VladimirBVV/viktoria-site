@@ -1,0 +1,172 @@
+{
+ "levels_expired": "2026-12-19 07:14:05",
+ "free_publicate": 8,
+ "publishing_date": "2026-12-14 07:13:03",
+ "actualized_at": "2026-12-14 07:14:07",
+ "rooms_count": 2,
+ "metro_station_name": "Площадь Украинских Героев(Льва Толстого)",
+ "realty_type_name": "Квартира",
+ "building_number_str": "22",
+ "characteristics_values": {},
+ "street_id": 4432,
+ "metro_station_id": 9,
+ "description": "Продажа дизайнерской квартиры в историческом центре Киева: ул. Антоновича, рядом парк Шевченка и метро «Площа Украинских Героев» (Льва Толстого).\n\nЭто редкое сочетание премиального ремонта и полной готовности к зиме с отключениями. На рынке Киева таких предложений единицы.\n\n Расположение и планирова",
+ "photos_count": 20,
+ "advert_publish_type": 1,
+ "district_id": 15184,
+ "actualized_status": 12,
+ "add_form_version": 3,
+ "is_show_building_no": 1,
+ "realty_type_parent_id": 1,
+ "levels_expired_ts": 1797657245,
+ "city_name_uk": "Київ",
+ "osm_building_id": 56020135,
+ "price_type": "за объект",
+ "main_photo": "dom/photo/34981/3498129/349812946/349812946.jpg",
+ "publishing_date_ts": 1797225183,
+ "price_total": 320000,
+ "actualized_at_ts": 1797225247,
+ "state_name": "Киевская",
+ "web_id": "e48aa5ca77caf3d1",
+ "longitude": 30.5133092,
+ "latitude": 50.43690091,
+ "district_name": "Голосеевский",
+ "rangeFactorTopQuality": 1797225156,
+ "partner_id": 5,
+ "district_type_name": "Район",
+ "city_id": 10,
+ "show_on_map": 1,
+ "district_type_id": 1,
+ "tag_uk": [
+  {
+   "tag_id": "Без-риелтора",
+   "tag_synonym": "Від господаря"
+  },
+  {
+   "tag_id": "Кирпич",
+   "tag_synonym": "Цегляний"
+  },
+  {
+   "tag_id": "С-балконом",
+   "tag_synonym": "З балконом"
+  },
+  {
+   "tag_id": "С-дизайнерским-ремонтом",
+   "tag_synonym": "З сучасним ремонтом"
+  },
+  {
+   "tag_id": "С-мебелью",
+   "tag_synonym": "З меблями"
+  },
+  {
+   "tag_id": "С-ремонтом",
+   "tag_synonym": "З ремонтом"
+  },
+  {
+   "tag_id": "Сталинка",
+   "tag_synonym": "Сталінський будинок"
+  },
+  {
+   "tag_id": "Студия",
+   "tag_synonym": "Студіо"
+  }
+ ],
+ "quadrants": {
+  "zoom_16": "38322_22101",
+  "zoom_9": "299_172",
+  "zoom_15": "19161_11050",
+  "zoom_10": "598_345",
+  "zoom_6": "37_21",
+  "zoom_11": "1197_690",
+  "zoom_18": "153291_88407",
+  "zoom_12": "2395_1381",
+  "zoom_17": "76645_44203",
+  "zoom_14": "9580_5525",
+  "zoom_7": "74_43",
+  "zoom_13": "4790_2762",
+  "zoom_8": "149_86"
+ },
+ "state_name_uk": "Київська",
+ "advert_title": 1,
+ "is_exclusive": 0,
+ "total_square_meters": 73,
+ "metro_station_brunch": 2,
+ "advert_type_name_uk": "продаж",
+ "realty_id": 35246904,
+ "radius_location": 0,
+ "location": "50.43690091,30.5133092",
+ "floors_count": 6,
+ "realty_type_parent_name_uk": "Житло",
+ "realty_type_name_uk": "Квартира",
+ "city_name": "Киев",
+ "price_type_uk": "за об'єкт",
+ "price_item": 4384,
+ "beautiful_url": "realty-prodaja-kvartira-kiev-goloseevskiy-antonovicha-gorkogo-ulitsa-35246904.html",
+ "advert_type_id": 1,
+ "currency_type_uk": "$",
+ "street_name_uk": "вул. Антоновича(Горького)",
+ "building_entity_id": "62ffdc3e737981355f2cd10c",
+ "complete_time": 604.787,
+ "currency_type": "$",
+ "street_name": "Антоновича (Горького) улица",
+ "district_name_uk": "Голосіївський",
+ "levels": 5,
+ "realty_type_id": 2,
+ "price": 320000,
+ "realty_sale_type": 1,
+ "moderation_date_ts": 1797225169,
+ "is_calltracking": 0,
+ "photos": {
+  "349812942": {
+   "parent_photo_id": 349812942,
+   "file": "dom/photo/34981/3498129/349812942/349812942.jpg",
+   "id": 349812942,
+   "ordering": 4
+  },
+  "349812943": {
+   "parent_photo_id": 349812943,
+   "file": "dom/photo/34981/3498129/349812943/349812943.jpg",
+   "id": 349812943,
+   "ordering": 3
+  },
+  "349812946": {
+   "parent_photo_id": 349812946,
+   "file": "dom/photo/34981/3498129/349812946/349812946.jpg",
+   "id": 349812946,
+   "is_main": 1,
+   "ordering": 1
+  }
+ },
+ "metro_station_name_uk": "Площа Українських Героїв(Льва Толстого)",
+ "user_id": 12116234,
+ "currency_type_id": 1,
+ "state_id": 10,
+ "advert_type_name": "продажа",
+ "quality": 83,
+ "floor": 6,
+ "realty_type_parent_name": "Жилье",
+ "is_commercial": 0,
+ "chatSecure": "113fb64185b51ac8039f445394e4f128",
+ "realtorVerified": false,
+ "agencyVerified": false,
+ "priceArr": {
+  "1": "320 000",
+  "2": "293 843",
+  "3": "14 560 000"
+ },
+ "priceItemArr": {
+  "1": 4384,
+  "2": 4026,
+  "3": 199472
+ },
+ "call_price": 0,
+ "is_developer": 0,
+ "secondaryUtp": [
+  "Престижний район",
+  "Світло 24/7"
+ ],
+ "building_number_for_map": "22",
+ "publishing_date_info": "Опубліковано 22 хвилини тому",
+ "isBinotel": 0,
+ "type": "bu"
+}

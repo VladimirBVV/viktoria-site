@@ -1,0 +1,13 @@
+services:
+  bot:
+    build: .
+    container_name: realty-bot
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - ./storage:/app/storage
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

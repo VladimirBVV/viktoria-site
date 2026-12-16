@@ -11,7 +11,7 @@ from db.models import Notification, SourceState, Subscription, User
 async def db(tmp_path):
     await repo.init_db(f"sqlite+aiosqlite:///{tmp_path}/t.db")
     async with repo.Session() as s:
-        s.add(User(id=1, name="t"))
+        s.add(User(id=1, name="t", settings={"mode": "instant"}))
         s.add(Subscription(id=1, user_id=1, name="Оболонь", filters=Filters(kyiv_districts=["Оболонський"]).to_dict()))
         await s.commit()
     yield
@@ -64,7 +64,11 @@ async def test_seller_with_many_ads_is_flagged(db):
     assert levels[0] == "green" and levels[-1] in ("yellow", "red")
 
 
-async def test_recent_matches(db):
-    await repo.ingest("olx", [mk("olx", "1"), mk("olx", "2", district="Печерський")])
-    rows = await repo.recent_matches(Filters(kyiv_districts=["Оболонський"]))
-    assert [r.external_id for r in rows] == ["1"]
+async def test_manual_mode_queues_nothing(db):
+    async with repo.Session() as s:
+        u = await s.get(User, 1)
+        u.settings = {"mode": "manual"}
+        await s.commit()
+    await repo.ingest("olx", [mk("olx", "1")])
+    new, _, _ = await repo.ingest("olx", [mk("olx", "2")])
+    assert await repo.enqueue_new(new) == 0

@@ -54,6 +54,8 @@ async def send_listing(
     sub_name: str | None = None,
     price_drop_from: float | None = None,
     reply_to: int | None = None,
+    note: str | None = None,
+    show_sub: bool = True,
 ) -> int | None:
     """Надсилає картку оголошення. Повертає message_id повідомлення з кнопками."""
     listing = repo.listing_from_row(row)
@@ -66,18 +68,18 @@ async def send_listing(
     for attempt in range(3):
         try:
             if photos_mode == "album" and len(listing.photos) > 1:
-                text = card(listing, row.owner_level, sub_name, others, currency, 1024, price_drop_from)
+                text = card(listing, row.owner_level, sub_name if show_sub else None, others, currency, 1024, price_drop_from, note)
                 media = [InputMediaPhoto(media=p) for p in listing.photos[:5]]
                 media[0].caption = text
                 media[0].parse_mode = "HTML"
                 await bot.send_media_group(user.id, media)
                 m = await bot.send_message(user.id, "⬆️ Дії з оголошенням:", reply_markup=kb)
             elif photos_mode in ("one", "album") and listing.photos:
-                text = card(listing, row.owner_level, sub_name, others, currency, 1024, price_drop_from)
+                text = card(listing, row.owner_level, sub_name if show_sub else None, others, currency, 1024, price_drop_from, note)
                 m = await bot.send_photo(user.id, listing.photos[0], caption=text, reply_markup=kb,
                                          reply_to_message_id=reply_to)
             else:
-                text = card(listing, row.owner_level, sub_name, others, currency, 4096, price_drop_from)
+                text = card(listing, row.owner_level, sub_name if show_sub else None, others, currency, 4096, price_drop_from, note)
                 m = await bot.send_message(user.id, text, reply_markup=kb, link_preview_options=NO_PREVIEW,
                                            reply_to_message_id=reply_to)
             return m.message_id

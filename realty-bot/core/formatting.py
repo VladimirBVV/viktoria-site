@@ -96,6 +96,7 @@ def card(
     currency: str = "usd",
     max_len: int = 1024,
     price_drop_from: float | None = None,
+    note: str | None = None,
 ) -> str:
     lines = []
     if price_drop_from:
@@ -108,11 +109,13 @@ def card(
     if l.published_at:
         status += f" · 📅 {ago(l.published_at)}"
     lines.append(status)
+    if note:
+        lines.append(escape(note))
     links = [(SOURCES.get(l.source, l.source), l.url)] + (other_urls or [])
     link_line = "🔗 " + " | ".join(f'<a href="{_escape(u)}">{escape(n)}</a>' for n, u in links)
     footer = [link_line]
     if sub_name:
-        footer.append(f"🔔 Підписка: «{escape(sub_name)}»")
+        footer.append(f"🔎 Фільтр: «{escape(sub_name)}»")
     desc = " ".join((l.description or "").split())
     if desc and not price_drop_from:
         used = len("\n".join(lines + footer)) + 10

@@ -42,6 +42,8 @@ class Config:
     olx_pages: int = 2
     rieltor_enabled: bool = False
     rieltor_interval_min: int = 20
+    backfill_days: int = 7
+    olx_backfill_pages: int = 10
     seller_ads_threshold: int = 3
     alert_after_min: int = 30
 
@@ -65,6 +67,8 @@ class Config:
             olx_pages=int(os.getenv("OLX_PAGES", cls.olx_pages)),
             rieltor_enabled=_bool("RIELTOR_ENABLED", False),
             rieltor_interval_min=int(os.getenv("RIELTOR_INTERVAL_MIN", cls.rieltor_interval_min)),
+            backfill_days=int(os.getenv("BACKFILL_DAYS", cls.backfill_days)),
+            olx_backfill_pages=int(os.getenv("OLX_BACKFILL_PAGES", cls.olx_backfill_pages)),
             seller_ads_threshold=int(os.getenv("SELLER_ADS_THRESHOLD", cls.seller_ads_threshold)),
             alert_after_min=int(os.getenv("ALERT_AFTER_MIN", cls.alert_after_min)),
         )

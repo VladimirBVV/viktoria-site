@@ -4,9 +4,9 @@ from __future__ import annotations
 import hashlib
 import logging
 from dataclasses import asdict
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from core import owner
@@ -38,6 +38,27 @@ async def init_db(url: str) -> None:
     Session = async_sessionmaker(engine, expire_on_commit=False)
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        if url.startswith("sqlite"):
+            await conn.run_sync(_sqlite_add_missing_columns)
+
+
+def _sqlite_add_missing_columns(conn) -> None:
+    """Мінімальна міграція: додає нові колонки до вже існуючих таблиць SQLite."""
+    for table in Base.metadata.sorted_tables:
+        existing = {row[1] for row in conn.execute(text(f"PRAGMA table_info({table.name})"))}
+        for col in table.columns:
+            if col.name not in existing:
+                ddl = col.type.compile(dialect=conn.dialect)
+                conn.execute(text(f"ALTER TABLE {table.name} ADD COLUMN {col.name} {ddl}"))
+                log.info("Міграція: додано колонку %s.%s", table.name, col.name)
+
+
+def to_utc_naive(dt: datetime | None) -> datetime | None:
+    if dt is None:
+        return None
+    if dt.tzinfo is not None:
+        dt = dt.astimezone(timezone.utc).replace(tzinfo=None)
+    return dt
 
 
 # ---------- серіалізація ----------
@@ -167,6 +188,8 @@ async def ingest(source: str, listings: list[Listing], seller_threshold: int = 3
                 owner_reasons=reasons,
                 first_seen_at=now,
                 last_seen_at=now,
+                # дата з сайту не може бути «в майбутньому» відносно моменту, коли ми її побачили
+                published_at=min(to_utc_naive(l.published_at) or now, now),
             )
             dup = await find_duplicate(s, l)
             s.add(row)
@@ -208,7 +231,7 @@ async def enqueue_new(listing_ids: list[int]) -> int:
             l = listing_from_row(row)
             matched_users: set[int] = set()
             for sub, user in subs:
-                if user.id in matched_users:
+                if user.id in matched_users or user.setting("mode") == "manual":
                     continue
                 if row.seller_hash and row.seller_hash in blocked.get(user.id, ()):
                     continue
@@ -246,7 +269,7 @@ async def enqueue_price_drops(drops: list[tuple[int, float]]) -> int:
             hidden = set((await s.execute(select(Hidden.user_id).where(Hidden.listing_id == listing_id))).scalars())
             for uid in users - hidden:
                 user = await s.get(User, uid)
-                if not user or user.paused or not user.setting("price_drops"):
+                if not user or user.paused or user.setting("mode") == "manual" or not user.setting("price_drops"):
                     continue
                 exists = await s.scalar(
                     select(Notification.id).where(

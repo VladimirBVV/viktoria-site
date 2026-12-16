@@ -18,20 +18,19 @@ from aiogram.types import BotCommand  # noqa: E402
 
 from bot import sender  # noqa: E402
 from bot.access import AccessMiddleware  # noqa: E402
-from bot.handlers import admin, editor, menu, subs  # noqa: E402
+from bot.handlers import admin, editor, menu, search, subs  # noqa: E402
 from config import Config  # noqa: E402
 from db import repo  # noqa: E402
 from scheduler import setup_scheduler  # noqa: E402
 
 COMMANDS = [
     BotCommand(command="start", description="Головне меню"),
-    BotCommand(command="new", description="Нова підписка"),
-    BotCommand(command="subs", description="Мої підписки"),
+    BotCommand(command="find", description="Знайти оголошення"),
+    BotCommand(command="subs", description="Мої фільтри"),
+    BotCommand(command="new", description="Новий фільтр"),
     BotCommand(command="fav", description="Обране"),
     BotCommand(command="stats", description="Статистика"),
     BotCommand(command="settings", description="Налаштування"),
-    BotCommand(command="pause", description="Призупинити сповіщення"),
-    BotCommand(command="resume", description="Відновити сповіщення"),
     BotCommand(command="help", description="Довідка"),
 ]
 
@@ -56,7 +55,7 @@ async def main() -> None:
     dp.message.outer_middleware(mw)
     dp.callback_query.outer_middleware(mw)
     # Порядок важливий: кнопки меню мають спрацьовувати навіть під час введення тексту.
-    dp.include_routers(admin.router, menu.router, editor.router, subs.router)
+    dp.include_routers(admin.router, search.router, menu.router, editor.router, subs.router)
 
     scheduler, sources = setup_scheduler(bot, cfg)
     dp["scheduler"] = scheduler

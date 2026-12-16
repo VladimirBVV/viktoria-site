@@ -66,9 +66,10 @@ class Source(ABC):
         raise err
 
     @abstractmethod
-    async def fetch_new(self, is_known: Callable[[str], Awaitable[bool]]) -> list[Listing]:
+    async def fetch_new(self, is_known: Callable[[str], Awaitable[bool]], deep: bool = False) -> list[Listing]:
         """Повертає свіжі оголошення. is_known(external_id) — чи є оголошення вже в базі
-        (дозволяє не завантажувати деталі повторно)."""
+        (дозволяє не завантажувати деталі повторно). deep=True — перший запуск:
+        підтягнути історію за кілька днів, щоб пошук «за тиждень» одразу мав дані."""
 
     async def close(self) -> None:
         await self.client.aclose()

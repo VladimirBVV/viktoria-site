@@ -26,7 +26,7 @@ class Base(DeclarativeBase):
 
 
 DEFAULT_SETTINGS = {
-    "mode": "instant",  # instant / digest
+    "mode": "manual",  # manual (лише за запитом) / instant / digest
     "digest_times": ["09:00", "14:00", "19:00"],
     "quiet_from": "22:00",  # None = вимкнено
     "quiet_to": "08:00",
@@ -62,6 +62,7 @@ class Subscription(Base):
     filters: Mapped[dict] = mapped_column(JSON)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    last_viewed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class ListingRow(Base):
@@ -82,6 +83,8 @@ class ListingRow(Base):
     owner_level: Mapped[str] = mapped_column(String(10), default="green")
     owner_reasons: Mapped[list] = mapped_column(JSON, default=list)
     cluster_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    # Дата публікації на сайті (UTC); якщо сайт її не дав — час, коли бот уперше побачив оголошення.
+    published_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)
     first_seen_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
     last_seen_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 

@@ -67,7 +67,7 @@ class RieltorSource(Source):
         prefix = f"/{city_slug}" if city_slug else ""
         return f"{BASE}{prefix}/{segment}/?f-owners=1"
 
-    async def fetch_new(self, is_known: Callable[[str], Awaitable[bool]]) -> list[Listing]:
+    async def fetch_new(self, is_known: Callable[[str], Awaitable[bool]], deep: bool = False) -> list[Listing]:
         out: dict[str, Listing] = {}
         for ptype, segment in CATEGORIES:
             for slug, city in CITY_SLUGS.items():

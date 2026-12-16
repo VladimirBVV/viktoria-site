@@ -42,9 +42,10 @@ class OlxSource(Source):
     name = "olx"
     min_delay = 3.0
 
-    def __init__(self, pages: int = 2, **kw):
+    def __init__(self, pages: int = 2, backfill_pages: int = 10, **kw):
         super().__init__(**kw)
         self.pages = pages
+        self.backfill_pages = backfill_pages
 
     def search_url(self, path: str, region: str, page: int = 1) -> str:
         url = f"{BASE}{path}/{region}/?search%5Bprivate_business%5D=private&search%5Border%5D=created_at:desc"
@@ -52,11 +53,11 @@ class OlxSource(Source):
             url += f"&page={page}"
         return url
 
-    async def fetch_new(self, is_known: Callable[[str], Awaitable[bool]]) -> list[Listing]:
+    async def fetch_new(self, is_known: Callable[[str], Awaitable[bool]], deep: bool = False) -> list[Listing]:
         seen: dict[str, Listing] = {}
         for ptype, path, regions in CATEGORIES:
             for region in regions:
-                for page in range(1, self.pages + 1):
+                for page in range(1, (self.backfill_pages if deep else self.pages) + 1):
                     try:
                         r = await self.get(self.search_url(path, region, page))
                         ads = extract_ads(r.text)
@@ -72,7 +73,7 @@ class OlxSource(Source):
                         seen.setdefault(l.external_id, l)
                     # Не гортаємо далі, якщо на сторінці немає нічого нового (крім реклами).
                     fresh = [a for a in ads if not a.get("isPromoted")]
-                    if fresh and all([await is_known(str(a["id"])) for a in fresh]):
+                    if not deep and fresh and all([await is_known(str(a["id"])) for a in fresh]):
                         break
         # Повертаємо всі (і відомі теж): для відомих оновлюється ціна → сповіщення про зниження.
         return list(seen.values())

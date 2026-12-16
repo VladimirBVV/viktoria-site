@@ -1,4 +1,4 @@
-"""Редактор підписки: одне повідомлення з кнопками, всі зміни — у чернетці FSM."""
+"""Редактор фільтра: одне повідомлення з кнопками, всі зміни — у чернетці FSM."""
 from __future__ import annotations
 
 from aiogram import F, Router
@@ -60,7 +60,7 @@ INPUTS: dict[str, tuple[str, str]] = {
     "streets": ("🛣 Вулиці через кому, наприклад: <code>Драгоманова, Ахматової</code>", "list"),
     "keywords": ("🔑 Ключові слова через кому (оголошення має містити хоча б одне): <code>єОселя, торг, терміново</code>", "list"),
     "stopwords": ("⛔ Стоп-слова через кому (такі оголошення не надсилати): <code>переуступка, комісія, гуртожиток</code>", "list"),
-    "name": ("✏️ Введіть назву підписки, наприклад: <code>2-кімн. Оболонь до 80k$</code>", "text"),
+    "name": ("✏️ Введіть назву фільтра, наприклад: <code>2-кімн. Оболонь до 80k$</code>", "text"),
 }
 RANGE_FIELDS = {
     "price": ("price_min", "price_max"),
@@ -124,7 +124,7 @@ async def _save_draft(state: FSMContext, f: Filters) -> None:
 # ---------- екрани ----------
 
 def main_screen(f: Filters, name: str | None, is_new: bool) -> tuple[str, InlineKeyboardMarkup]:
-    title = "➕ <b>Нова підписка</b>" if is_new else "✏️ <b>Редагування підписки</b>"
+    title = "➕ <b>Новий фільтр</b>" if is_new else "✏️ <b>Редагування фільтра</b>"
     text = f"{title}\n<b>Назва:</b> {name or auto_name(f)}\n\n{describe(f)}\n\nНатисніть кнопку, щоб змінити параметр."
     kb = [
         [B(text="🏠 Тип", callback_data="e:ls:ty:0"), B(text="📍 Локація", callback_data="e:loc")],
@@ -350,7 +350,7 @@ async def on_editor(cb: CallbackQuery, state: FSMContext) -> None:
         await save(cb, state)
     elif action == "cancel":
         await state.clear()
-        await cb.message.edit_text("Скасовано. Підписку не змінено.")
+        await cb.message.edit_text("Скасовано. Фільтр не змінено.")
         await cb.answer()
 
 

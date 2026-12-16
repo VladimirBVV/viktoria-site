@@ -17,15 +17,16 @@ from aiogram.types import (
 )
 from sqlalchemy import func, select
 
-from bot.buttons import BTN_FAV, BTN_HELP, BTN_NEW, BTN_SETTINGS, BTN_STATS, BTN_SUBS, MENU_BUTTONS
+from bot.buttons import BTN_FAV, BTN_FIND, BTN_HELP, BTN_NEW, BTN_SETTINGS, BTN_STATS, BTN_SUBS, MENU_BUTTONS
 from bot.handlers.editor import start_editor
 from bot.handlers.subs import show_list
 from bot.sender import NO_PREVIEW, listing_keyboard
-from core.filters import fmt_num
-from core.formatting import short_line
+from core.filters import Filters, fmt_num
+from core.formatting import escape, short_line
+from core.listing import SOURCES
 from core.parse_input import parse_quiet, parse_times
 from data.locations import KYIV_DISTRICTS
-from db import repo
+from db import repo, search
 from db.models import (
     BlockedSeller,
     Favorite,
@@ -43,29 +44,30 @@ B = InlineKeyboardButton
 
 MAIN_KB = ReplyKeyboardMarkup(
     keyboard=[
-        [KeyboardButton(text=BTN_NEW), KeyboardButton(text=BTN_SUBS)],
-        [KeyboardButton(text=BTN_FAV), KeyboardButton(text=BTN_STATS)],
-        [KeyboardButton(text=BTN_SETTINGS), KeyboardButton(text=BTN_HELP)],
+        [KeyboardButton(text=BTN_FIND)],
+        [KeyboardButton(text=BTN_SUBS), KeyboardButton(text=BTN_FAV)],
+        [KeyboardButton(text=BTN_STATS), KeyboardButton(text=BTN_SETTINGS)],
+        [KeyboardButton(text=BTN_HELP)],
     ],
     resize_keyboard=True,
 )
 
 HELP = (
-    "🏡 <b>Бот нових оголошень від власників</b>\n\n"
-    "Я кожні кілька хвилин перевіряю <b>DOM.RIA</b>, <b>OLX</b> і <b>Rieltor.ua</b> та надсилаю "
-    "нові оголошення про продаж нерухомості від власників у Києві та області.\n\n"
-    "<b>Як почати:</b>\n"
-    "1. Натисніть «➕ Нова підписка».\n"
-    "2. Оберіть тип, локацію (район, ЖК, метро, місто області…), ціну та інші параметри.\n"
-    "3. Натисніть «💾 Зберегти» — нові оголошення почнуть приходити автоматично.\n\n"
-    "Підписок може бути кілька, наприклад «2-кімн. Оболонь» і «Будинки Ірпінь».\n\n"
-    "<b>Позначки:</b> 🟢 власник · 🟡 сумнівно (схоже на агента) · 🔴 агентів не надсилаю.\n\n"
-    "<b>Під кожним оголошенням:</b> ⭐ в обране, 🙈 приховати, 🗺 на карті, 🚫 блокувати продавця.\n\n"
-    "<b>Команди:</b>\n"
-    "/pause — призупинити всі сповіщення\n"
-    "/resume — відновити\n"
-    "/settings — режим (миттєво / дайджест), тихі години, фото\n"
-    "/help — ця довідка"
+    "🏡 <b>Нерухомість від власників — Київ і область</b>\n\n"
+    "Я постійно збираю нові оголошення про продаж від власників з <b>DOM.RIA</b>, <b>OLX</b> і "
+    "<b>Rieltor.ua</b>. Сам нічого не надсилаю: показую оголошення, коли ви натиснете кнопку.\n\n"
+    "<b>Як користуватися:</b>\n"
+    "1. «📋 Мої фільтри» → «➕ Новий фільтр»: оберіть тип, район / ЖК / метро / місто області, ціну.\n"
+    "2. «🔎 Знайти оголошення» → оберіть фільтр і період:\n"
+    "   🆕 нові з минулого перегляду · за добу · 3 дні · тиждень · місяць.\n"
+    "3. Дивіться результати картками з фото, коротким списком або завантажте файлом Excel.\n\n"
+    "<b>Корисне:</b>\n"
+    "🔥 <b>Нижче ринку</b> — оголошення, де ціна за м² щонайменше на 15% нижча за медіану схожих у районі.\n"
+    "📉 <b>Знизили ціну</b> — власник поступився в ціні (часто готовий до торгу).\n"
+    "↕️ Сортування: нові, дешевші, найнижча ціна за м², більша площа.\n\n"
+    "<b>Позначки:</b> 🟢 власник · 🟡 сумнівно (схоже на агента) · агентів не показую.\n"
+    "<b>Під оголошенням:</b> ⭐ в обране, 🙈 приховати, 🗺 на карті, 🚫 блокувати продавця.\n\n"
+    "Якщо захочете, щоб я сам надсилав нові оголошення, — увімкніть це в «⚙️ Налаштуваннях»."
 )
 
 
@@ -129,31 +131,44 @@ async def _set_paused(uid: int, paused: bool) -> None:
 
 # ---------- налаштування ----------
 
+MODES = {
+    "manual": "🔘 Лише за запитом",
+    "instant": "⚡ Надсилати одразу",
+    "digest": "🗞 Дайджест за розкладом",
+}
+
+
 def settings_view(u: User) -> tuple[str, InlineKeyboardMarkup]:
-    mode = "⚡ Миттєво" if u.setting("mode") == "instant" else "🗞 Дайджест"
+    mode_code = u.setting("mode")
+    mode = MODES.get(mode_code, MODES["manual"])
     times = ", ".join(u.setting("digest_times") or []) or "—"
     qf, qt = u.setting("quiet_from"), u.setting("quiet_to")
     quiet = f"{qf}–{qt}" if qf and qt else "вимкнено"
     cur = {"usd": "$", "uah": "грн", "both": "$ + грн"}[u.setting("currency")]
     ph = {"none": "без фото", "one": "одне фото", "album": "альбом до 5"}[u.setting("photos")]
     pd = "✅" if u.setting("price_drops") else "❌"
-    text = (
-        "⚙️ <b>Налаштування</b>\n\n"
-        f"Режим: <b>{mode}</b>\n"
-        f"Час дайджесту: <b>{times}</b>\n"
-        f"Тихі години: <b>{quiet}</b> (сповіщення накопичуються й приходять після)\n"
-        f"Валюта: <b>{cur}</b>\nФото: <b>{ph}</b>\n"
-        f"Сповіщати про зниження ціни: <b>{pd}</b>\n"
-        f"Статус: <b>{'⏸ на паузі' if u.paused else '🟢 активний'}</b>"
-    )
-    kb = [
-        [B(text=f"Режим: {mode}", callback_data="st:mode")],
-        [B(text=f"🕘 Час дайджесту: {times}", callback_data="st:digest")],
-        [B(text=f"🌙 Тихі години: {quiet}", callback_data="st:quiet")],
-        [B(text=f"💱 Валюта: {cur}", callback_data="st:cur"), B(text=f"📷 {ph}", callback_data="st:ph")],
-        [B(text=f"📉 Зниження цін {pd}", callback_data="st:pd")],
-        [B(text="▶️ Відновити сповіщення" if u.paused else "⏸ Призупинити все", callback_data="st:pause")],
-    ]
+    lines = ["⚙️ <b>Налаштування</b>\n", f"Режим: <b>{mode}</b>"]
+    if mode_code == "manual":
+        lines.append("Оголошення показуються лише після натискання «🔎 Знайти оголошення». "
+                     "Бот у фоні збирає базу, але сам нічого не надсилає.")
+    else:
+        if mode_code == "digest":
+            lines.append(f"Час дайджесту: <b>{times}</b>")
+        lines += [
+            f"Тихі години: <b>{quiet}</b> (сповіщення накопичуються й приходять після)",
+            f"Сповіщати про зниження ціни: <b>{pd}</b>",
+            f"Статус: <b>{'⏸ на паузі' if u.paused else '🟢 активний'}</b>",
+        ]
+    lines.append(f"Валюта: <b>{cur}</b> · Фото: <b>{ph}</b>")
+    text = "\n".join(lines)
+    kb = [[B(text=f"Режим: {mode} (змінити)", callback_data="st:mode")]]
+    if mode_code == "digest":
+        kb.append([B(text=f"🕘 Час дайджесту: {times}", callback_data="st:digest")])
+    if mode_code != "manual":
+        kb.append([B(text=f"🌙 Тихі години: {quiet}", callback_data="st:quiet")])
+        kb.append([B(text=f"📉 Зниження цін {pd}", callback_data="st:pd")])
+        kb.append([B(text="▶️ Відновити сповіщення" if u.paused else "⏸ Призупинити все", callback_data="st:pause")])
+    kb.append([B(text=f"💱 Валюта: {cur}", callback_data="st:cur"), B(text=f"📷 {ph}", callback_data="st:ph")])
     return text, InlineKeyboardMarkup(inline_keyboard=kb)
 
 
@@ -193,7 +208,7 @@ async def on_settings(cb: CallbackQuery, state: FSMContext) -> None:
             u = await s.get(User, cb.from_user.id)
             st = dict(u.settings or {})
             if action == "mode":
-                st["mode"] = "digest" if u.setting("mode") == "instant" else "instant"
+                st["mode"] = _cycle(list(MODES), u.setting("mode"))
             elif action == "cur":
                 st["currency"] = _cycle(["usd", "uah", "both"], u.setting("currency"))
             elif action == "ph":
@@ -351,24 +366,16 @@ async def cmd_stats(message: Message, state: FSMContext) -> None:
     await state.clear()
     uid = message.from_user.id
     now = utcnow()
-    lines = ["📊 <b>Статистика</b>\n", "<b>Ваші підписки</b> (знайдено за 24 год / 7 днів):"]
+    lines = ["📊 <b>Статистика</b>\n", "<b>Ваші фільтри</b> (оголошень за добу / тиждень / місяць):"]
     async with repo.Session() as s:
         subs = (await s.execute(select(Subscription).where(Subscription.user_id == uid))).scalars().all()
-        for sub in subs:
-            async def cnt(days: int) -> int:
-                return await s.scalar(
-                    select(func.count()).select_from(Notification).where(
-                        Notification.subscription_id == sub.id,
-                        Notification.kind == "new",
-                        Notification.skipped.is_(False),
-                        Notification.created_at >= now - timedelta(days=days),
-                    )
-                ) or 0
-            lines.append(f"• {sub.name}: {await cnt(1)} / {await cnt(7)}")
-        if not subs:
-            lines.append("• підписок ще немає")
-
-        lines.append("\n<b>Нових оголошень від власників у базі</b> (24 год):")
+    for sub in subs:
+        c = await search.period_counts(uid, Filters.from_dict(sub.filters), sub.last_viewed_at)
+        lines.append(f"• {escape(sub.name)}: {c['d1']} / {c['d7']} / {c['d30']}")
+    if not subs:
+        lines.append("• фільтрів ще немає")
+    async with repo.Session() as s:
+        lines.append("\n<b>Нових оголошень від власників у базі</b> (за добу):")
         for src, n in (
             await s.execute(
                 select(ListingRow.source, func.count())
@@ -376,7 +383,7 @@ async def cmd_stats(message: Message, state: FSMContext) -> None:
                 .group_by(ListingRow.source)
             )
         ).all():
-            lines.append(f"• {src}: {n}")
+            lines.append(f"• {SOURCES.get(src, src)}: {n}")
 
         lines.append("\n<b>Середня ціна квартир за м² по районах Києва</b> (30 днів):")
         rows = (

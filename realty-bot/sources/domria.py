@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 from typing import Awaitable, Callable
 
@@ -34,10 +34,13 @@ class DomRiaSource(Source):
     name = "domria"
     min_delay = 1.5
 
-    def __init__(self, api_key: str | None = None, per_category: int = 40, **kw):
+    def __init__(self, api_key: str | None = None, per_category: int = 40, backfill_days: int = 7,
+                 backfill_max_pages: int = 15, **kw):
         super().__init__(**kw)
         self.api_key = api_key
         self.per_category = per_category
+        self.backfill_days = backfill_days
+        self.backfill_max_pages = backfill_max_pages
 
     def _search_url(self) -> str:
         if self.api_key:
@@ -49,15 +52,15 @@ class DomRiaSource(Source):
             return f"https://developers.ria.com/dom/info/{rid}"
         return f"https://dom.ria.com/realty/data/{rid}"
 
-    async def search_ids(self, cat_params: dict) -> list[str]:
+    async def search_ids(self, cat_params: dict, page: int = 0, limit: int | None = None) -> list[str]:
         params = {
             **cat_params,
             "operation": 1,  # продаж
             "state_id": STATE_KYIV_OBLAST,
             "exclude_agencies": 1,  # лише від власників
             "sort": "created_at",
-            "limit": self.per_category,
-            "page": 0,
+            "limit": limit or self.per_category,
+            "page": page,
         }
         if self.api_key:
             # Офіційний API називає тип операції operation_type (публічний ендпоінт — operation).
@@ -73,22 +76,34 @@ class DomRiaSource(Source):
         r = await self.get(self._detail_url(rid), params=params)
         return r.json()
 
-    async def fetch_new(self, is_known: Callable[[str], Awaitable[bool]]) -> list[Listing]:
+    async def fetch_new(self, is_known: Callable[[str], Awaitable[bool]], deep: bool = False) -> list[Listing]:
         out: list[Listing] = []
+        cutoff = datetime.now(KYIV_TZ) - timedelta(days=self.backfill_days)
         for ptype, cat in CATEGORIES:
-            try:
-                ids = await self.search_ids(cat)
-            except Exception as e:  # noqa: BLE001
-                log.warning("domria: пошук %s не вдався: %s", ptype, e)
-                continue
-            for rid in ids:
-                if await is_known(rid):
-                    continue
+            pages = self.backfill_max_pages if deep else 1
+            for page in range(pages):
                 try:
-                    d = await self.fetch_detail(rid)
-                    out.append(parse_detail(d, ptype))
+                    ids = await self.search_ids(cat, page, 100 if deep else None)
                 except Exception as e:  # noqa: BLE001
-                    log.warning("domria: деталі %s не вдалися: %s", rid, e)
+                    log.warning("domria: пошук %s (стор. %d) не вдався: %s", ptype, page, e)
+                    break
+                reached_cutoff = False
+                for rid in ids:
+                    if await is_known(rid):
+                        continue
+                    try:
+                        l = parse_detail(await self.fetch_detail(rid), ptype)
+                    except Exception as e:  # noqa: BLE001
+                        log.warning("domria: деталі %s не вдалися: %s", rid, e)
+                        continue
+                    out.append(l)
+                    if deep and l.published_at and l.published_at < cutoff:
+                        reached_cutoff = True  # пошук відсортований від нових — далі лише старіші
+                        break
+                if not ids or reached_cutoff:
+                    break
+                if deep:
+                    log.info("domria: історія %s — стор. %d, зібрано %d", ptype, page + 1, len(out))
         return out
 
 

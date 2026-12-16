@@ -24,9 +24,9 @@ log = logging.getLogger(__name__)
 def build_sources(cfg: Config) -> list[tuple[Source, int]]:
     out: list[tuple[Source, int]] = []
     if cfg.domria_enabled:
-        out.append((DomRiaSource(api_key=cfg.domria_api_key), cfg.domria_interval_min))
+        out.append((DomRiaSource(api_key=cfg.domria_api_key, backfill_days=cfg.backfill_days), cfg.domria_interval_min))
     if cfg.olx_enabled:
-        out.append((OlxSource(pages=cfg.olx_pages), cfg.olx_interval_min))
+        out.append((OlxSource(pages=cfg.olx_pages, backfill_pages=cfg.olx_backfill_pages), cfg.olx_interval_min))
     if cfg.rieltor_enabled:
         out.append((RieltorSource(), cfg.rieltor_interval_min))
     return out
@@ -50,7 +50,12 @@ async def run_source(src: Source, cfg: Config) -> None:
         async def is_known(eid: str) -> bool:
             return await repo.is_known(src.name, eid)
 
-        listings = await src.fetch_new(is_known)
+        async with repo.Session() as s:
+            st = await s.get(SourceState, src.name)
+            deep = not (st and st.bootstrapped)
+        if deep:
+            log.info("%s: перший запуск — збираю історію (може тривати до години)", src.name)
+        listings = await src.fetch_new(is_known, deep=deep)
         new_ids, drops, bootstrap = await repo.ingest(src.name, listings, cfg.seller_ads_threshold)
         queued = 0
         if not bootstrap:

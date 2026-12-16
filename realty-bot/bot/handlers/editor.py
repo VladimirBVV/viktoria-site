@@ -137,7 +137,8 @@ def main_screen(f: Filters, name: str | None, is_new: bool) -> tuple[str, Inline
             B(text=f"📷 Лише з фото {mark(f.photos_only)}", callback_data="e:tg:photos_only"),
             B(text=f"🟡 Сумнівні {mark(f.include_yellow)}", callback_data="e:tg:include_yellow"),
         ],
-        [B(text="✏️ Назва", callback_data="e:in:name")],
+        [B(text=f"🔁 Повторні публікації {'❌ приховати' if f.hide_reposts else '✅'}", callback_data="e:tg:hide_reposts"),
+         B(text="✏️ Назва", callback_data="e:in:name")],
         [B(text="💾 Зберегти", callback_data="e:save"), B(text="✖️ Скасувати", callback_data="e:cancel")],
     ]
     return text, InlineKeyboardMarkup(inline_keyboard=kb)

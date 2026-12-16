@@ -85,6 +85,11 @@ class ListingRow(Base):
     cluster_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     # Дата публікації на сайті (UTC); якщо сайт її не дав — час, коли бот уперше побачив оголошення.
     published_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)
+    # Повторна публікація: посилання на попереднє оголошення того самого об'єкта.
+    repost_of_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    repost_count: Mapped[int | None] = mapped_column(Integer, nullable=True)  # котра це повторна публікація
+    first_published_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # перша поява об'єкта
+    first_price_usd: Mapped[float | None] = mapped_column(Float, nullable=True)  # ціна при першій появі
     first_seen_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
     last_seen_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 

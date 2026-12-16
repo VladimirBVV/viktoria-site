@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import re
 from dataclasses import asdict
 from datetime import datetime, timedelta, timezone
 
@@ -11,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from core import owner
 from core.filters import Filters, match
-from core.listing import Listing
+from core.listing import Listing, norm
 from db.models import (
     Base,
     BlockedSeller,
@@ -125,6 +126,103 @@ async def find_duplicate(s: AsyncSession, l: Listing) -> ListingRow | None:
     return None
 
 
+REPOST_MIN_GAP_DAYS = 7  # менший інтервал — це дубль, а не повторна публікація
+REPOST_LOOKBACK_DAYS = 400  # на OLX трапляються оголошення, що «висять» понад рік
+
+
+_WORD = re.compile(r"[a-zа-яіїєґ']{4,}|\d{2,}[а-яa-z]?")
+
+
+def text_tokens(title: str | None, description: str | None) -> set[str]:
+    return set(_WORD.findall(norm(f"{title or ''} {description or ''}")))
+
+
+def text_similarity(a: set[str], b: set[str]) -> float:
+    if not a or not b:
+        return 0.0
+    return len(a & b) / len(a | b)
+
+
+REPOST_TEXT_SIMILARITY = 0.3  # частка спільних слів в описі (власники зазвичай переносять свій текст)
+
+
+def _price_plausible(new: float | None, old: float | None) -> bool:
+    """При повторній публікації ціну частіше знижують; різниця понад −25%/+10% — інший об'єкт."""
+    if not new or not old:
+        return True
+    return old * 0.75 <= new <= old * 1.10
+
+
+def _same_distinctive_price(a: float | None, b: float | None) -> bool:
+    """Однакова «некругла» ціна (напр. 2 087 310 грн — OLX перераховує долари власника за своїм курсом).
+    Круглі ціни (80 000 $) не враховуються: у типових будинках різні квартири часто коштують однаково."""
+    if not a or not b or abs(a - b) > 0.005 * max(a, b):
+        return False
+    return round(a) % 1000 != 0
+
+
+async def find_repost(s: AsyncSession, l: Listing, published: datetime) -> ListingRow | None:
+    """Попередня публікація того самого об'єкта (видалили й виставили знову або продублювали).
+
+    Попереднє оголошення має бути опубліковане щонайменше на 7 днів раніше, з тим самим типом, містом,
+    районом, кімнатами і площею, правдоподібною ціною (−25%…+10%), і додатково:
+    • той самий продавець, або
+    • схожий текст оголошення (≥30% спільних слів) або та сама «некругла» ціна, плюс для квартир — той самий
+      поверх/поверховість, для будинків/ділянок — та сама площа ділянки.
+    Лише збіг площі й поверху не рахується: у типових будинках таких квартир багато.
+    """
+    if not l.area_total and not l.land_area:
+        return None
+    sh = seller_hash(l.source, l.seller_id)
+    q = select(ListingRow).where(
+        ListingRow.property_type == l.property_type,
+        ListingRow.city == l.city,
+        func.coalesce(ListingRow.published_at, ListingRow.first_seen_at) <= published - timedelta(days=REPOST_MIN_GAP_DAYS),
+        func.coalesce(ListingRow.published_at, ListingRow.first_seen_at) >= published - timedelta(days=REPOST_LOOKBACK_DAYS),
+    )
+    if l.area_total:
+        q = q.where(ListingRow.area_total.between(l.area_total * 0.97 - 0.3, l.area_total * 1.03 + 0.3))
+    if l.rooms is not None:
+        q = q.where((ListingRow.rooms == l.rooms) | ListingRow.rooms.is_(None))
+    candidates = (
+        # Найближча попередня публікація — так будується ланцюжок v1 → v2 → v3.
+        await s.execute(q.order_by(func.coalesce(ListingRow.published_at, ListingRow.first_seen_at).desc()).limit(50))
+    ).scalars().all()
+
+    def close(a, b, tol):
+        return a is not None and b is not None and abs(a - b) <= max(tol * max(a, b), 0.3)
+
+    tokens = text_tokens(l.title, l.description)
+    for row in candidates:
+        d = row.data or {}
+        if l.district and row.district and l.district != row.district:
+            continue
+        if not _price_plausible(l.price_usd, row.price_usd):
+            continue
+        if l.street and d.get("street") and norm(l.street) != norm(d["street"]):
+            continue
+        if sh and row.seller_hash == sh:
+            if not l.area_total or close(l.area_total, row.area_total, 0.03):
+                return row
+            continue
+        same_price = _same_distinctive_price(l.price_original or l.price_usd, d.get("price_original") or row.price_usd)
+        if not same_price and text_similarity(tokens, text_tokens(d.get("title"), d.get("description"))) < REPOST_TEXT_SIMILARITY:
+            continue
+        if l.property_type in ("flat", "room", "commercial"):
+            if (
+                close(l.area_total, row.area_total, 0.015)
+                and l.floor is not None and l.floor == d.get("floor")
+                and (l.floors_total is None or d.get("floors_total") is None or l.floors_total == d.get("floors_total"))
+            ):
+                return row
+        elif l.property_type in ("house", "land"):
+            same_land = close(l.land_area, d.get("land_area"), 0.02)
+            same_area = l.area_total is None or close(l.area_total, row.area_total, 0.02)
+            if same_land and same_area:
+                return row
+    return None
+
+
 async def ingest(source: str, listings: list[Listing], seller_threshold: int = 3) -> tuple[list[int], list[tuple[int, float]], bool]:
     """Зберігає оголошення. Повертає (id нових, [(id, стара ціна)] зі зниженою ціною, чи це був перший запуск)."""
     new_ids: list[int] = []
@@ -147,6 +245,8 @@ async def ingest(source: str, listings: list[Listing], seller_threshold: int = 3
             ).scalars()
         }
         now = utcnow()
+        # Від старших до новіших: тоді при першому заповненні бази повтори теж розпізнаються.
+        listings = sorted(listings, key=lambda x: to_utc_naive(x.published_at) or now)
         for l in listings:
             row = existing.get(l.external_id)
             if row:
@@ -191,7 +291,13 @@ async def ingest(source: str, listings: list[Listing], seller_threshold: int = 3
                 # дата з сайту не може бути «в майбутньому» відносно моменту, коли ми її побачили
                 published_at=min(to_utc_naive(l.published_at) or now, now),
             )
-            dup = await find_duplicate(s, l)
+            repost = await find_repost(s, l, row.published_at)
+            dup = None if repost else await find_duplicate(s, l)
+            if repost:
+                row.repost_of_id = repost.id
+                row.repost_count = (repost.repost_count or 0) + 1
+                row.first_published_at = repost.first_published_at or repost.published_at or repost.first_seen_at
+                row.first_price_usd = repost.first_price_usd or repost.price_usd
             s.add(row)
             await s.flush()
             if dup:
@@ -235,7 +341,10 @@ async def enqueue_new(listing_ids: list[int]) -> int:
                     continue
                 if row.seller_hash and row.seller_hash in blocked.get(user.id, ()):
                     continue
-                ok, _ = match(l, Filters.from_dict(sub.filters), row.owner_level)
+                f = Filters.from_dict(sub.filters)
+                if f.hide_reposts and row.repost_of_id:
+                    continue
+                ok, _ = match(l, f, row.owner_level)
                 if not ok:
                     continue
                 matched_users.add(user.id)

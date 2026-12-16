@@ -19,6 +19,7 @@ from sqlalchemy import select
 from core.formatting import card, short_line
 from core.listing import SOURCES
 from db import repo
+from db.search import repost_note
 from db.models import Hidden, ListingRow, Notification, Subscription, User, utcnow
 
 log = logging.getLogger(__name__)
@@ -59,6 +60,9 @@ async def send_listing(
 ) -> int | None:
     """Надсилає картку оголошення. Повертає message_id повідомлення з кнопками."""
     listing = repo.listing_from_row(row)
+    rnote = repost_note(row)
+    if rnote and (not note or rnote not in note):
+        note = f"{note}\n{rnote}" if note else rnote
     async with repo.Session() as s:
         siblings = await repo.cluster_siblings(s, row)
     others = [(SOURCES.get(x.source, x.source), x.url) for x in siblings]

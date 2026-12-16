@@ -46,6 +46,7 @@ class Filters:
     sources: list[str] = field(default_factory=lambda: ["domria", "olx", "rieltor"])
     photos_only: bool = False
     include_yellow: bool = True
+    hide_reposts: bool = False  # не показувати повторні публікації
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -215,6 +216,7 @@ def describe(f: Filters) -> str:
         "🌐 Джерела: " + ", ".join(SOURCES[s] for s in f.sources),
         "📷 Лише з фото: " + ("так" if f.photos_only else "ні"),
         "🟡 Сумнівні оголошення: " + ("показувати" if f.include_yellow else "ні"),
+        "🔁 Повторні публікації: " + ("приховувати" if f.hide_reposts else "показувати з позначкою"),
     ]
     return "\n".join(lines)
 

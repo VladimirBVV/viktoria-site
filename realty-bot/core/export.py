@@ -13,7 +13,7 @@ from db.search import effective_date, unit_price
 COLUMNS = [
     "Дата публікації", "Сайт", "Тип", "Кімнат", "Площа, м²", "Ділянка, сот.", "Ціна, $",
     "Ціна за м² (сотку), $", "Місто", "Район", "Мікрорайон", "Вулиця", "Метро", "ЖК",
-    "Поверх", "Поверховість", "Ринок", "Власник?", "Примітка", "Посилання",
+    "Поверх", "Поверховість", "Ринок", "Власник?", "Вперше на ринку", "Перша ціна, $", "Примітка", "Посилання",
 ]
 
 
@@ -47,11 +47,19 @@ def to_csv(rows, notes: dict[int, str] | None = None, tz: str = "Europe/Kyiv") -
             l.floors_total or "",
             {"new": "новобудова", "secondary": "вторинка"}.get(l.market or "", ""),
             EMOJI.get(r.owner_level, "")[2:],
-            notes.get(r.id, "").lstrip("🔥📉 "),
+            _first_seen(r, zone),
+            _num(round(r.first_price_usd)) if r.repost_of_id and r.first_price_usd else "",
+            " | ".join(n.lstrip("🔥📉🔁 ") for n in notes.get(r.id, "").split("\n") if n),
             l.url,
         ])
     # BOM, щоб Excel правильно показав кирилицю
     return buf.getvalue().encode("utf-8-sig")
+
+
+def _first_seen(r, zone) -> str:
+    if not r.repost_of_id or not r.first_published_at:
+        return ""
+    return r.first_published_at.replace(tzinfo=ZoneInfo("UTC")).astimezone(zone).strftime("%d.%m.%Y")
 
 
 def _num(v) -> str:

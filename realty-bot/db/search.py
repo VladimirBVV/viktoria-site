@@ -4,6 +4,7 @@ from __future__ import annotations
 import statistics
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
 
@@ -23,6 +24,7 @@ KINDS = {
     "all": "усі",
     "cheap": "🔥 нижче ринку",
     "drop": "📉 знизили ціну",
+    "repost": "🔁 повторні публікації",
 }
 SORTS = {
     "new": "🕐 спочатку нові",
@@ -51,6 +53,33 @@ def unit_price(row: ListingRow) -> float | None:
     return None
 
 
+KYIV = ZoneInfo("Europe/Kyiv")
+
+
+def repost_note(row: ListingRow) -> str | None:
+    """«🔁 Повторна публікація: вперше 12.11.2026 (35 дн. тому) за 85 000 $ → зараз −7%»."""
+    if not row.repost_of_id:
+        return None
+    first = row.first_published_at or effective_date(row)
+    days = max(0, (utcnow() - first).days)
+    nth = f" (виставлено {row.repost_count + 1}-й раз)" if (row.repost_count or 1) > 1 else ""
+    note = (
+        f"🔁 Повторна публікація{nth}: вперше {first.replace(tzinfo=ZoneInfo('UTC')).astimezone(KYIV):%d.%m.%Y} "
+        f"({days} дн. на ринку)"
+    )
+    if row.first_price_usd:
+        note += f" за {fmt_num(round(row.first_price_usd))} $"
+        if row.price_usd and abs(row.price_usd - row.first_price_usd) / row.first_price_usd >= 0.01:
+            pct = round((row.price_usd / row.first_price_usd - 1) * 100)
+            note += f" → зараз {'+' if pct > 0 else '−'}{abs(pct)}%"
+    return note
+
+
+def _add_note(res: "SearchResult", row: ListingRow, note: str | None) -> None:
+    if note:
+        res.notes[row.id] = (res.notes[row.id] + "\n" + note) if row.id in res.notes else note
+
+
 @dataclass
 class SearchResult:
     rows: list[ListingRow] = field(default_factory=list)
@@ -72,6 +101,8 @@ async def _candidates(user_id: int, filters: Filters, since: datetime) -> list[L
     out, clusters = [], set()
     for row in rows:
         if row.id in hidden or (row.seller_hash and row.seller_hash in blocked):
+            continue
+        if filters.hide_reposts and row.repost_of_id:
             continue
         if not match(repo.listing_from_row(row), filters, row.owner_level)[0]:
             continue
@@ -203,8 +234,12 @@ async def search(
                     cheap.append((c[0], r))
                     res.notes[r.id] = c[1]
             res.rows = [r for _, r in sorted(cheap, key=lambda x: -x[0])]
-            if sort == "new":  # для «нижче ринку» за замовчуванням — найвигідніші першими
-                return res
+        elif kind == "repost":
+            res.rows = [r for r in res.rows if r.repost_of_id]
+    for r in res.rows:
+        _add_note(res, r, repost_note(r))
+    if kind == "cheap" and sort == "new":  # для «нижче ринку» за замовчуванням — найвигідніші першими
+        return res
     res.rows = sort_rows(res.rows, sort)
     return res
 

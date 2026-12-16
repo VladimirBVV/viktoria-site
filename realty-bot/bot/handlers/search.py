@@ -97,6 +97,7 @@ async def period_view(user_id: int, sub: Subscription) -> tuple[str, InlineKeybo
          B(text="За місяць" + c("d30"), callback_data=f"q:r:{sub.id}:d30:all")],
         [B(text="🔥 Нижче ринку (місяць)", callback_data=f"q:r:{sub.id}:d30:cheap"),
          B(text="📉 Знизили ціну (місяць)", callback_data=f"q:r:{sub.id}:d30:drop")],
+        [B(text="🔁 Повторні публікації (місяць)", callback_data=f"q:r:{sub.id}:d30:repost")],
         [B(text="⚙️ Змінити фільтр", callback_data=f"s:v:{sub.id}"),
          B(text="⬅️ Інший фільтр", callback_data="q:f")],
     ]
@@ -140,23 +141,27 @@ def summary_view(d: dict) -> tuple[str, InlineKeyboardMarkup]:
         f"🔎 <b>{escape(d['sub_name'])}</b>\n"
         f"📅 {search.PERIODS[period][0]} · {search.KINDS[kind]}\n"
     )
-    kinds_row = [
+    kinds = [
         B(text=("✅ " if kind == k else "") + lbl, callback_data=f"q:k:{k}")
-        for k, lbl in (("all", "Усі"), ("cheap", "🔥 Нижче ринку"), ("drop", "📉 Знизили ціну"))
+        for k, lbl in (("all", "Усі"), ("cheap", "🔥 Нижче ринку"), ("drop", "📉 Знизили ціну"), ("repost", "🔁 Повторні"))
     ]
+    kinds_rows = [kinds[:2], kinds[2:]]
     back = [B(text="⬅️ Інший період", callback_data=f"q:s:{sid}")]
     if not n:
         text = head + "\n😔 Нічого не знайдено.\n\nСпробуйте довший період або розширте фільтр (ціна, район)."
         if kind == "cheap":
             text += "\n\n«Нижче ринку» з'являється, коли в базі набирається хоча б 5 схожих оголошень для порівняння."
-        return text, InlineKeyboardMarkup(inline_keyboard=[kinds_row, back])
+        if kind == "repost":
+            text += ("\n\n«Повторні» — об'єкти, які власник уже виставляв щонайменше тиждень тому "
+                     "(видалив і виставив знову). Бот бачить лише ті, що потрапили в його базу.")
+        return text, InlineKeyboardMarkup(inline_keyboard=[*kinds_rows, back])
     text = head + f"\nЗнайдено: <b>{n}</b>\nСортування: {search.SORTS[d['sort']]}"
     kb = [
         [B(text=f"🖼 Показати картками (по {CARDS_BATCH})", callback_data="q:c")],
         [B(text="📋 Показати списком", callback_data="q:l:0"),
          B(text="📥 Excel", callback_data="q:x")],
         [B(text="↕️ " + search.SORTS[d["sort"]], callback_data="q:o")],
-        kinds_row,
+        *kinds_rows,
         back,
     ]
     return text, InlineKeyboardMarkup(inline_keyboard=kb)

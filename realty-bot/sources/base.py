@@ -27,6 +27,9 @@ class SourceBlocked(Exception):
 class Source(ABC):
     name: str = "base"
     min_delay: float = 2.0  # секунд між запитами до одного домену
+    # Скільки оголошень сайт показав за останню перевірку (і нових, і вже відомих).
+    # За цим числом визначаємо, чи сайт справді «порожній», а не просто немає нових.
+    seen_count: int = 0
 
     def __init__(self, client: httpx.AsyncClient | None = None):
         self.client = client or httpx.AsyncClient(

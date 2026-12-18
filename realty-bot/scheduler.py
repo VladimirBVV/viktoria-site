@@ -66,8 +66,11 @@ async def run_source(src: Source, cfg: Config) -> None:
             st.last_error = None
             st.last_count = len(listings)
             st.new_count = len(new_ids)
-            st.empty_runs = 0 if listings else st.empty_runs + 1
-            if listings:
+            # «Порожньо» — коли сайт не показав жодного оголошення взагалі, а не коли просто немає нових
+            # (вночі нових на DOM.RIA може не бути годинами).
+            seen = src.seen_count or len(listings)
+            st.empty_runs = 0 if seen else st.empty_runs + 1
+            if seen:
                 st.alerted = False
             await s.commit()
         log.info(

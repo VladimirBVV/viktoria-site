@@ -55,6 +55,7 @@ class OlxSource(Source):
 
     async def fetch_new(self, is_known: Callable[[str], Awaitable[bool]], deep: bool = False) -> list[Listing]:
         seen: dict[str, Listing] = {}
+        ok_pages, last_error = 0, None
         for ptype, path, regions in CATEGORIES:
             for region in regions:
                 for page in range(1, (self.backfill_pages if deep else self.pages) + 1):
@@ -63,7 +64,9 @@ class OlxSource(Source):
                         ads = extract_ads(r.text)
                     except Exception as e:  # noqa: BLE001
                         log.warning("olx: %s/%s стор.%d: %s", path, region, page, e)
+                        last_error = e
                         break
+                    ok_pages += 1
                     for ad in ads:
                         try:
                             l = parse_ad(ad, ptype)
@@ -75,6 +78,9 @@ class OlxSource(Source):
                     fresh = [a for a in ads if not a.get("isPromoted")]
                     if not deep and fresh and all([await is_known(str(a["id"])) for a in fresh]):
                         break
+        if not ok_pages and last_error is not None:
+            raise RuntimeError(f"жодна сторінка OLX не завантажилась: {last_error}")
+        self.seen_count = len(seen)
         # Повертаємо всі (і відомі теж): для відомих оновлюється ціна → сповіщення про зниження.
         return list(seen.values())
 

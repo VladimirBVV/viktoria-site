@@ -77,6 +77,7 @@ class RieltorSource(Source):
                 r = await self.get(self.search_url(slug, segment))
                 for l in parse_search_page(r.text, default_city=city):
                     out.setdefault(l.external_id, l)
+        self.seen_count = len(out)
         return list(out.values())
 
 

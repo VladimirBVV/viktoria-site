@@ -72,3 +72,43 @@ async def test_manual_mode_queues_nothing(db):
     await repo.ingest("olx", [mk("olx", "1")])
     new, _, _ = await repo.ingest("olx", [mk("olx", "2")])
     assert await repo.enqueue_new(new) == 0
+
+
+async def test_no_new_listings_is_not_empty_source(db, monkeypatch):
+    """Вночі DOM.RIA може не мати нових оголошень — це не привід для тривоги «0 оголошень»."""
+    import scheduler
+    from config import Config
+    from sources.domria import DomRiaSource
+
+    async def no_refresh():
+        return None
+
+    monkeypatch.setattr(scheduler.rates, "refresh", no_refresh)
+
+    class Src(DomRiaSource):
+        def __init__(self, ids, fail=False):
+            super().__init__()
+            self.ids, self.fail = ids, fail
+
+        async def search_ids(self, cat, page=0, limit=None):
+            if self.fail:
+                raise ValueError("boom")
+            return self.ids
+
+    await repo.ingest("domria", [mk("domria", "7")])
+    async with repo.Session() as s:
+        (await s.get(SourceState, "domria")).bootstrapped = True
+        await s.commit()
+    monkeypatch.setenv("BOT_TOKEN", "1:x")
+    cfg = Config.load()
+
+    for _ in range(4):
+        await scheduler.run_source(Src(["7"]), cfg)  # сайт показує лише вже відоме
+    async with repo.Session() as s:
+        st = await s.get(SourceState, "domria")
+        assert st.empty_runs == 0 and st.last_error is None
+
+    await scheduler.run_source(Src([], fail=True), cfg)  # усі пошуки впали → це помилка, а не «0»
+    async with repo.Session() as s:
+        st = await s.get(SourceState, "domria")
+        assert st.last_error and "DOM.RIA" in st.last_error

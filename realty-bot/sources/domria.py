@@ -79,6 +79,8 @@ class DomRiaSource(Source):
     async def fetch_new(self, is_known: Callable[[str], Awaitable[bool]], deep: bool = False) -> list[Listing]:
         out: list[Listing] = []
         cutoff = datetime.now(KYIV_TZ) - timedelta(days=self.backfill_days)
+        self.seen_count = 0
+        ok_searches, last_error = 0, None
         for ptype, cat in CATEGORIES:
             pages = self.backfill_max_pages if deep else 1
             for page in range(pages):
@@ -86,7 +88,10 @@ class DomRiaSource(Source):
                     ids = await self.search_ids(cat, page, 100 if deep else None)
                 except Exception as e:  # noqa: BLE001
                     log.warning("domria: пошук %s (стор. %d) не вдався: %s", ptype, page, e)
+                    last_error = e
                     break
+                ok_searches += 1
+                self.seen_count += len(ids)
                 reached_cutoff = False
                 for rid in ids:
                     if await is_known(rid):
@@ -104,6 +109,8 @@ class DomRiaSource(Source):
                     break
                 if deep:
                     log.info("domria: історія %s — стор. %d, зібрано %d", ptype, page + 1, len(out))
+        if not ok_searches and last_error is not None:
+            raise RuntimeError(f"жоден пошук DOM.RIA не вдався: {last_error}")
         return out
 
 

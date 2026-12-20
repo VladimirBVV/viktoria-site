@@ -15,6 +15,7 @@ from db import repo
 from db.models import SourceState, utcnow
 from sources.base import Source, SourceBlocked
 from sources.domria import DomRiaSource
+from sources.lun import LunSource
 from sources.olx import OlxSource
 from sources.rieltor import RieltorSource
 
@@ -27,6 +28,8 @@ def build_sources(cfg: Config) -> list[tuple[Source, int]]:
         out.append((DomRiaSource(api_key=cfg.domria_api_key, backfill_days=cfg.backfill_days), cfg.domria_interval_min))
     if cfg.olx_enabled:
         out.append((OlxSource(pages=cfg.olx_pages, backfill_pages=cfg.olx_backfill_pages), cfg.olx_interval_min))
+    if cfg.lun_enabled:
+        out.append((LunSource(), cfg.lun_interval_min))
     if cfg.rieltor_enabled:
         out.append((RieltorSource(), cfg.rieltor_interval_min))
     return out

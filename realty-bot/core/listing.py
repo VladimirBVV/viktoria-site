@@ -23,7 +23,14 @@ PROPERTY_TYPES: dict[str, str] = {
     "garage": "Гараж / паркомісце",
 }
 
-SOURCES: dict[str, str] = {"domria": "DOM.RIA", "olx": "OLX", "rieltor": "Rieltor.ua"}
+SOURCES: dict[str, str] = {"domria": "DOM.RIA", "olx": "OLX", "lun": "LUN", "rieltor": "Rieltor.ua"}
+
+
+def source_label(source: str, url: str | None = None) -> str:
+    """Підпис джерела в картці. LUN показує й оголошення з Rieltor.ua — підписуємо їх за сайтом-оригіналом."""
+    if source == "lun" and url and "rieltor.ua" in url:
+        return "Rieltor.ua (через LUN)"
+    return SOURCES.get(source, source)
 
 
 @dataclass

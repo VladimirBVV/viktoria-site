@@ -9,7 +9,7 @@ def escape(s: str) -> str:
     return _escape(s, quote=False)
 
 from core.filters import fmt_num
-from core.listing import PROPERTY_TYPES, SOURCES, Listing
+from core.listing import PROPERTY_TYPES, SOURCES, Listing, source_label
 from core.owner import EMOJI
 from core.rates import rates
 
@@ -111,7 +111,7 @@ def card(
     lines.append(status)
     if note:
         lines.append(escape(note))
-    links = [(SOURCES.get(l.source, l.source), l.url)] + (other_urls or [])
+    links = [(source_label(l.source, l.url), l.url)] + (other_urls or [])
     link_line = "🔗 " + " | ".join(f'<a href="{_escape(u)}">{escape(n)}</a>' for n, u in links)
     footer = [link_line]
     if sub_name:

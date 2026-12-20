@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field, fields
 
 from core.listing import (
+    SOURCES,
     Listing,
     canonical_metro,
     canonical_town,
@@ -11,6 +12,10 @@ from core.listing import (
     norm,
 )
 from data.locations import MICRODISTRICTS
+
+
+# Усі джерела, які існували до додавання LUN.
+LEGACY_ALL_SOURCES = {"domria", "olx", "rieltor"}
 
 
 @dataclass
@@ -43,7 +48,7 @@ class Filters:
     not_last_floor: bool = False
     keywords: list[str] = field(default_factory=list)
     stopwords: list[str] = field(default_factory=list)
-    sources: list[str] = field(default_factory=lambda: ["domria", "olx", "rieltor"])
+    sources: list[str] = field(default_factory=lambda: list(SOURCES))
     photos_only: bool = False
     include_yellow: bool = True
     hide_reposts: bool = False  # не показувати повторні публікації
@@ -53,8 +58,12 @@ class Filters:
 
     @classmethod
     def from_dict(cls, d: dict | None) -> "Filters":
-        d = d or {}
+        d = dict(d or {})
         names = {f.name for f in fields(cls)}
+        # Фільтри, збережені до появи нових сайтів: якщо людина не вимикала жодного джерела,
+        # вмикаємо і нові (інакше, наприклад, LUN тихо не потрапляв би в старі фільтри).
+        if "sources" in d and LEGACY_ALL_SOURCES <= set(d["sources"] or []):
+            d["sources"] = list(dict.fromkeys(list(d["sources"]) + list(SOURCES)))
         return cls(**{k: v for k, v in d.items() if k in names})
 
     @property

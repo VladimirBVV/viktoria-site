@@ -5,7 +5,7 @@ import csv
 import io
 from zoneinfo import ZoneInfo
 
-from core.listing import PROPERTY_TYPES, SOURCES
+from core.listing import PROPERTY_TYPES, SOURCES, source_label
 from core.owner import EMOJI
 from db.repo import listing_from_row
 from db.search import effective_date, unit_price
@@ -30,7 +30,7 @@ def to_csv(rows, notes: dict[int, str] | None = None, tz: str = "Europe/Kyiv") -
         up = unit_price(r)
         w.writerow([
             dt.strftime("%d.%m.%Y %H:%M"),
-            SOURCES.get(l.source, l.source),
+            source_label(l.source, l.url),
             PROPERTY_TYPES.get(l.property_type, l.property_type),
             l.rooms or "",
             _num(l.area_total),

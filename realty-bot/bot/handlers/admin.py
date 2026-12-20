@@ -31,13 +31,14 @@ def _fmt_dt(dt) -> str:
 async def cmd_status(message: Message, cfg: Config) -> None:
     if not _is_admin(cfg, message.from_user.id):
         return
-    enabled = {"domria": cfg.domria_enabled, "olx": cfg.olx_enabled, "rieltor": cfg.rieltor_enabled}
+    enabled = {"domria": cfg.domria_enabled, "olx": cfg.olx_enabled, "lun": cfg.lun_enabled, "rieltor": cfg.rieltor_enabled}
     lines = ["🛠 <b>Стан джерел</b>\n"]
     async with repo.Session() as s:
         for src, name in SOURCES.items():
             st = await s.get(SourceState, src)
-            if not enabled[src]:
-                lines.append(f"⚪ <b>{name}</b>: вимкнено в .env")
+            if not enabled.get(src):
+                note = " (оголошення з Rieltor.ua бот бере через LUN)" if src == "rieltor" and cfg.lun_enabled else ""
+                lines.append(f"⚪ <b>{name}</b>: вимкнено в .env{note}")
                 continue
             if not st:
                 lines.append(f"⏳ <b>{name}</b>: ще не запускався")

@@ -17,7 +17,7 @@ from aiogram.types import (
 from sqlalchemy import select
 
 from core.formatting import card, short_line
-from core.listing import SOURCES
+from core.listing import SOURCES, source_label
 from db import repo
 from db.search import repost_note
 from db.models import Hidden, ListingRow, Notification, Subscription, User, utcnow
@@ -65,7 +65,7 @@ async def send_listing(
         note = f"{note}\n{rnote}" if note else rnote
     async with repo.Session() as s:
         siblings = await repo.cluster_siblings(s, row)
-    others = [(SOURCES.get(x.source, x.source), x.url) for x in siblings]
+    others = [(source_label(x.source, x.url), x.url) for x in siblings]
     currency = user.setting("currency")
     photos_mode = user.setting("photos")
     kb = listing_keyboard(row)
@@ -216,7 +216,7 @@ async def _send_one(bot: Bot, user: User, n: Notification, row: ListingRow, sub_
         return await _mark(n.id, skipped=True)
     dup = await _duplicate_of(n, row)
     if dup:
-        src = SOURCES.get(row.source, row.source)
+        src = source_label(row.source, row.url)
         try:
             await bot.send_message(
                 user.id,

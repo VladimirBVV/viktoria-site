@@ -32,7 +32,7 @@ from core.listing import (
 )
 from core.rates import rates
 from data.locations import POPULAR_TOWNS
-from sources.base import Source
+from sources.base import Source, SourceBlocked
 
 log = logging.getLogger(__name__)
 
@@ -180,6 +180,10 @@ class LunSource(Source):
                     try:
                         r = await self.get(self.url(slug, page))
                         items, total = extract_realties(r.text)
+                    except SourceBlocked:
+                        # Сайт показав захист Cloudflare — не продовжуємо: решта запитів теж буде заблокована,
+                        # а наполегливість лише погіршить ситуацію.
+                        raise
                     except httpx.HTTPStatusError as e:
                         if e.response is not None and e.response.status_code == 404:
                             if page == 1:

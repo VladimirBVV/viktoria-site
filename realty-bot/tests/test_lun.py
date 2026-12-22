@@ -41,3 +41,24 @@ def test_old_filters_get_new_sources():
     assert "lun" in old.sources
     picked = Filters.from_dict({"sources": ["olx"]})  # людина свідомо обрала лише OLX
     assert picked.sources == ["olx"]
+
+
+async def test_stops_on_cloudflare():
+    import pytest
+
+    from sources.base import SourceBlocked
+    from sources.lun import LunSource
+
+    class Src(LunSource):
+        calls = 0
+
+        async def get(self, url, **kw):
+            Src.calls += 1
+            raise SourceBlocked("lun: сторінка захисту Cloudflare")
+
+    async def known(_):
+        return False
+
+    with pytest.raises(SourceBlocked):
+        await Src(towns=["Ірпінь", "Буча"]).fetch_new(known)
+    assert Src.calls == 1  # одразу зупиняємось, а не стукаємо в усі сторінки
